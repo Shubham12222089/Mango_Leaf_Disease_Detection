@@ -1,0 +1,81 @@
+# Manual Data Loading, Preprocessing, Training, and Testing (without Keras ImageDataGenerator)
+
+# 1. List image files and labels
+import os
+from PIL import Image
+import numpy as np
+from sklearn.preprocessing import LabelEncoder
+from sklearn.model_selection import train_test_split
+import tensorflow as tf
+
+IMG_HEIGHT, IMG_WIDTH = 224, 224
+DATASET_DIR = 'datasets'
+
+image_paths = []
+labels = []
+for class_name in os.listdir(DATASET_DIR):
+    class_dir = os.path.join(DATASET_DIR, class_name)
+    if not os.path.isdir(class_dir):
+        continue
+    for fname in os.listdir(class_dir):
+        if fname.lower().endswith(('.jpg', '.jpeg', '.png')):
+            image_paths.append(os.path.join(class_dir, fname))
+            labels.append(class_name)
+
+# 2. Load and preprocess images
+images = []
+for path in image_paths:
+    img = Image.open(path).convert('RGB')
+    img = img.resize((IMG_WIDTH, IMG_HEIGHT))
+    img_array = np.array(img) / 255.0  # Normalize
+    images.append(img_array)
+
+images = np.array(images)
+
+# 3. Encode labels
+le = LabelEncoder()
+labels_encoded = le.fit_transform(labels)
+num_classes = len(le.classes_)
+labels_onehot = tf.keras.utils.to_categorical(labels_encoded, num_classes)
+
+# 4. Split into train and test sets
+X_train, X_test, y_train, y_test = train_test_split(images, labels_onehot, test_size=0.2, random_state=42)
+
+# 5. Build a simple CNN model
+model = tf.keras.Sequential([
+    tf.keras.layers.Conv2D(32, (3, 3), activation='relu', input_shape=(IMG_HEIGHT, IMG_WIDTH, 3)),
+    tf.keras.layers.MaxPooling2D(2, 2),
+    tf.keras.layers.Conv2D(64, (3, 3), activation='relu'),
+    tf.keras.layers.MaxPooling2D(2, 2),
+    tf.keras.layers.Conv2D(128, (3, 3), activation='relu'),
+    tf.keras.layers.MaxPooling2D(2, 2),
+    tf.keras.layers.Flatten(),
+    tf.keras.layers.Dense(128, activation='relu'),
+    tf.keras.layers.Dropout(0.5),
+    tf.keras.layers.Dense(num_classes, activation='softmax')
+])
+
+model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
+
+# 6. Train the model
+history = model.fit(X_train, y_train, epochs=30, validation_split=0.2, batch_size=32)
+
+# 7. Evaluate the model
+loss, acc = model.evaluate(X_test, y_test)
+print(f'Test accuracy: {acc}')
+
+# 8. Save the model
+model.save('models/mango_leaf_cnn_manual.h5')
+
+# 9. Predict on a new image
+# Example usage:
+# img = Image.open('path/to/image.jpg').convert('RGB')
+# img = img.resize((IMG_WIDTH, IMG_HEIGHT))
+# img_array = np.array(img) / 255.0
+# img_array = np.expand_dims(img_array, axis=0)
+# pred = model.predict(img_array)
+# class_idx = np.argmax(pred, axis=1)[0]
+# print('Predicted class:', le.classes_[class_idx])
+
+# This workflow does not use Keras ImageDataGenerator or flow_from_directory.
+# It manually loads, preprocesses, splits, trains, evaluates, and predicts using TensorFlow and standard Python libraries.
